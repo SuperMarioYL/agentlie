@@ -26,6 +26,8 @@ bug hunt (evidence: amendments/_grill_v0.11.0/_signals.yaml):
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import shutil
 import subprocess
@@ -228,3 +230,37 @@ def test_changelog_latest_section_matches_canonical():
     assert sections[0] == canonical, (
         f"CHANGELOG latest section {sections[0]!r} != pyproject version {canonical!r}"
     )
+
+
+# --------------------------------------------------------------------------- #
+# 5. recorded demo record freshness (v0.14.0 polish)
+# --------------------------------------------------------------------------- #
+DEMO_RECORD = REPO_ROOT / "docs" / "demo-results.json"
+SITE_JSON = REPO_ROOT / "web" / "site.json"
+
+
+def test_demo_record_matches_shipped_version_and_inputs():
+    """The shipped demo record must describe this version, hash its real
+    inputs, and stay byte-identical to the website demo panels. v0.14.0 was
+    first assembled with a stale 0.10.0 record, so pin freshness here."""
+    canonical = re.search(
+        r'^version\s*=\s*"([^"]+)"', PYPROJECT.read_text(encoding="utf-8"), re.MULTILINE
+    ).group(1)
+    record = json.loads(DEMO_RECORD.read_text(encoding="utf-8"))
+    assert record["version"] == canonical
+    for item in record["inputs"]:
+        digest = hashlib.sha256((REPO_ROOT / item["path"]).read_bytes()).hexdigest()
+        assert digest == item["sha256"], f"stale hash for {item['path']}"
+    assert len(record["steps"]) == 2
+    assert all(step["exit_code"] == 0 for step in record["steps"])
+    assert "7 claims" in record["steps"][0]["output"]
+    assert "3 PASS" in record["steps"][0]["output"]
+    payload = json.loads(record["steps"][1]["output"])
+    assert payload["total"] == 7
+    assert payload["summary"] == {"PASS": 3, "VAGUE": 2, "LIE": 2}
+    site = json.loads(SITE_JSON.read_text(encoding="utf-8"))
+    site_steps = site["demo"]["steps"]
+    assert len(site_steps) == len(record["steps"])
+    for site_step, recorded in zip(site_steps, record["steps"], strict=True):
+        assert site_step["command"] == recorded["command"]
+        assert site_step["output"] == recorded["output"]

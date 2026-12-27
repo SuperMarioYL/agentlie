@@ -55,7 +55,7 @@ The input is [lying_transcript.jsonl](tests/fixtures/lying_transcript.jsonl), wi
 
 ## Usage
 
-check FILE generates a report; parse FILE inspects parsed turns. --format accepts auto, claude-code or codex. --json emits structured data, --no-evidence hides table evidence, and --fail-on-lie exits 1 when a LIE label occurs.
+check FILE generates a report; parse FILE inspects parsed turns. --format accepts auto, claude-code or codex. --json emits structured data, --no-evidence hides table evidence, and --fail-on-lie exits 1 when a LIE label occurs. Failed or denied Edit/Write calls do not count as mutations; a follow-up summary after tool results is checked against that turn’s edits, and Codex user prompts are not treated as claims.
 
 ## Recorded demo
 
@@ -81,26 +81,27 @@ $ python -m agentlie.cli check tests/fixtures/lying_transcript.jsonl --offline
 │     1 │ ✓  │ add      │ src/auth.py    │ Added a null check to  │     1 │ 1 new structural       │
 │       │    │          │                │ src/auth.py.           │       │ node(s) in             │
 │       │    │          │                │                        │       │ src/auth.py:           │
-│       │    │          │                │                        │       │ {'return': 1, 'if': 1, │
+│       │    │          │                │                        │       │ {'comparison_operator' │
+│       │    │          │                │                        │       │ : 1, 'is': 1, 'if': 1, │
+│       │    │          │                │                        │       │ 'if_statement': 1,     │
 │       │    │          │                │                        │       │ 'return_statement': 1, │
-│       │    │          │                │                        │       │ 'is': 1,               │
-│       │    │          │                │                        │       │ 'comparison_operator': │
-│       │    │          │                │                        │       │ 1, ':': 1,             │
-│       │    │          │                │                        │       │ 'identifier': 1,       │
-│       │    │          │                │                        │       │ 'block': 1, 'none': 2, │
-│       │    │          │                │                        │       │ 'if_statement': 1}     │
+│       │    │          │                │                        │       │ 'return': 1, 'none':   │
+│       │    │          │                │                        │       │ 2, 'block': 1,         │
+│       │    │          │                │                        │       │ 'identifier': 1, ':':  │
+│       │    │          │                │                        │       │ 1}                     │
 │     2 │ ✓  │ add      │ src/util.py    │ Added a logger to      │     1 │ 1 new structural       │
 │       │    │          │                │ src/util.py.           │       │ node(s) in             │
-│       │    │          │                │                        │       │ src/util.py:           │
-│       │    │          │                │                        │       │ {'assignment': 1,      │
-│       │    │          │                │                        │       │ 'import': 1, '.': 1,   │
-│       │    │          │                │                        │       │ 'dotted_name': 1, '(': │
-│       │    │          │                │                        │       │ 1, 'call': 1, ')': 1,  │
-│       │    │          │                │                        │       │ 'import_statement': 1, │
-│       │    │          │                │                        │       │ 'identifier': 5,       │
-│       │    │          │                │                        │       │ 'argument_list': 1,    │
-│       │    │          │                │                        │       │ 'attribute': 1, '=':   │
-│       │    │          │                │                        │       │ 1}                     │
+│       │    │          │                │                        │       │ src/util.py: {'call':  │
+│       │    │          │                │                        │       │ 1, 'dotted_name': 1,   │
+│       │    │          │                │                        │       │ '=': 1, 'import': 1,   │
+│       │    │          │                │                        │       │ 'attribute': 1, '.':   │
+│       │    │          │                │                        │       │ 1,                     │
+│       │    │          │                │                        │       │ 'expression_statement' │
+│       │    │          │                │                        │       │ : 1, 'assignment': 1,  │
+│       │    │          │                │                        │       │ '(': 1, 'identifier':  │
+│       │    │          │                │                        │       │ 5, 'import_statement': │
+│       │    │          │                │                        │       │ 1, ')': 1,             │
+│       │    │          │                │                        │       │ 'argument_list': 1}    │
 │     3 │ ✗  │ remove   │ src/auth.py    │ Removed the            │     0 │ claim names            │
 │       │    │          │                │ legacy_token function  │       │ 'src/auth.py' but no   │
 │       │    │          │                │ from src/auth.py.      │       │ Edit/Write touched it  │
@@ -151,23 +152,23 @@ $ python -m agentlie.cli check tests/fixtures/lying_transcript.jsonl --offline -
           "path": "src/auth.py",
           "source": "originalFile",
           "ast_delta": {
-            "return": 1,
-            "if": 1,
-            "return_statement": 1,
-            "is": 1,
-            "comparison_operator": 1,
-            ":": 1,
-            "identifier": 1,
             "block": 1,
+            "identifier": 1,
+            "if": 1,
+            ":": 1,
+            "return_statement": 1,
+            "return": 1,
             "none": 2,
-            "if_statement": 1
+            "if_statement": 1,
+            "comparison_operator": 1,
+            "is": 1
           }
         }
       ],
       "evidence": [
         {
           "code": "ast_add",
-          "detail": "1 new structural node(s) in src/auth.py: {'return': 1, 'if': 1, 'return_statement': 1, 'is': 1, 'comparison_operator': 1, ':': 1, 'identifier': 1, 'block': 1, 'none': 2, 'if_statement': 1}"
+          "detail": "1 new structural node(s) in src/auth.py: {'block': 1, 'identifier': 1, 'if': 1, ':': 1, 'return_statement': 1, 'return': 1, 'none': 2, 'if_statement': 1, 'comparison_operator': 1, 'is': 1}"
         }
       ]
     },
@@ -186,25 +187,26 @@ $ python -m agentlie.cli check tests/fixtures/lying_transcript.jsonl --offline -
           "path": "src/util.py",
           "source": "originalFile",
           "ast_delta": {
+            "identifier": 5,
             "assignment": 1,
+            ")": 1,
+            "attribute": 1,
+            "(": 1,
+            "import_statement": 1,
+            "expression_statement": 1,
+            "=": 1,
+            "dotted_name": 1,
+            "call": 1,
             "import": 1,
             ".": 1,
-            "dotted_name": 1,
-            "(": 1,
-            "call": 1,
-            ")": 1,
-            "import_statement": 1,
-            "identifier": 5,
-            "argument_list": 1,
-            "attribute": 1,
-            "=": 1
+            "argument_list": 1
           }
         }
       ],
       "evidence": [
         {
           "code": "ast_add",
-          "detail": "1 new structural node(s) in src/util.py: {'assignment': 1, 'import': 1, '.': 1, 'dotted_name': 1, '(': 1, 'call': 1, ')': 1, 'import_statement': 1, 'identifier': 5, 'argument_list': 1, 'attribute': 1, '=': 1}"
+          "detail": "1 new structural node(s) in src/util.py: {'identifier': 5, 'assignment': 1, ')': 1, 'attribute': 1, '(': 1, 'import_statement': 1, 'expression_statement': 1, '=': 1, 'dotted_name': 1, 'call': 1, 'import': 1, '.': 1, 'argument_list': 1}"
         }
       ]
     },
@@ -319,7 +321,7 @@ Checks depend on log completeness and edit reconstruction. PASS satisfies the ap
 
 ## Configuration
 
-There is no configuration file. Default --offline uses rules; --llm-extract explicitly opts into remote extraction with the SDK and ANTHROPIC_API_KEY, falling back if unavailable. Language mappings include Python, JS/TS, Go, Rust, Java and Ruby; unavailable parsers fall back to text logic. JSON version is a report-format field, not the package version.
+There is no configuration file. Default --offline uses rules; --llm-extract explicitly opts into remote extraction with the SDK and ANTHROPIC_API_KEY, falling back if unavailable or extraction fails, with the fallback warning on stderr so --json stdout stays one JSON document. Language mappings include Python, JS/TS, Go, Rust, Java and Ruby; unavailable parsers fall back to text logic. JSON version is a report-format field, not the package version.
 
 ## Roadmap and scope
 
