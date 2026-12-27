@@ -67,16 +67,19 @@ def render_report(
     for pair in pairs:
         row = pair.to_row()
         glyph = Text(VERDICT_GLYPH[pair.verdict], style=VERDICT_STYLE[pair.verdict])
+        # Transcript-derived cells are untrusted text (a claim can contain
+        # ``[/div]`` or other Rich markup tokens). Wrap them in Text so the
+        # table renders the strings literally instead of raising MarkupError.
         cells = [
-            str(row["turn"]),
+            Text(str(row["turn"])),
             glyph,
-            row["verb"],
-            row["target"],
-            row["claim"],
-            str(row["edits"]),
+            Text(str(row["verb"])),
+            Text(str(row["target"])),
+            Text(str(row["claim"])),
+            Text(str(row["edits"])),
         ]
         if show_evidence:
-            cells.append(row["evidence"] or "")
+            cells.append(Text(str(row["evidence"] or "")))
         table.add_row(*cells, style=None if pair.verdict != Verdict.LIE else "red")
     console.print(table)
 

@@ -96,9 +96,25 @@ def looks_like_codex(path: str | Path) -> bool:
     return saw_codex
 
 
+def _is_user_boundary(ev: dict) -> bool:
+    """True for a user/developer message event (a Codex turn boundary)."""
+    if ev.get("role") in {"user", "developer"}:
+        return True
+    return ev.get("type") in {"user", "developer"}
+
+
 def _assistant_text(ev: dict) -> str:
-    """Pull assistant prose from a Codex message event."""
-    if ev.get("role") != "assistant" and ev.get("type") not in {"message", "assistant"}:
+    """Pull assistant prose from a Codex message event.
+
+    Only assistant-authored prose counts: a user/system/developer message is a
+    prompt, never an agent claim. Type "message" alone is not sufficient — the
+    role must be assistant (or the event type itself must be assistant with no
+    role field).
+    """
+    role = ev.get("role")
+    if role in {"user", "system", "developer"}:
+        return ""
+    if role != "assistant" and not (role is None and ev.get("type") == "assistant"):
         return ""
     content = ev.get("content")
     if isinstance(content, str):
@@ -213,6 +229,19 @@ def _edits_from_patch(patch: str) -> list[ActualEdit]:
     return edits
 
 
+def _apply_hunk_to_full(tracked: str, hunk_before: str, hunk_after: str) -> str | None:
+    """Apply a patch hunk's old-side -> new-side replacement inside full content."""
+    if not hunk_before:
+        return None
+    if hunk_before in tracked:
+        return tracked.replace(hunk_before, hunk_after, 1)
+    hb = hunk_before.strip("\n")
+    ha = hunk_after.strip("\n")
+    if hb and hb in tracked:
+        return tracked.replace(hb, ha, 1)
+    return None
+
+
 def _direct_write(ev: dict) -> list[ActualEdit]:
     """Handle write_file/create_file style events with explicit path+content."""
     if ev.get("name") not in {"write_file", "create_file", "edit_file"}:
@@ -244,9 +273,10 @@ def _direct_write(ev: dict) -> list[ActualEdit]:
 def parse_codex_session(path: str | Path) -> tuple[list[Turn], FileStateTracker]:
     """Parse a Codex JSONL log into Turn objects + a populated FileStateTracker.
 
-    Codex logs are flat and time-ordered (no DAG), so a "turn" is an assistant
-    message together with any file-mutating tool calls that follow it before the
-    next assistant message — mirroring the Claude Code grouping.
+    Codex logs are flat and time-ordered (no DAG), so a "turn" accumulates
+    assistant messages and file-mutating tool calls across the tool-call/result
+    sequence until a user/developer message or end of log — pairing a summary
+    written after its tool call with the same edits.
     """
     path = Path(path)
     if not path.exists():
@@ -269,11 +299,31 @@ def parse_codex_session(path: str | Path) -> tuple[list[Turn], FileStateTracker]
             # (context + '-' = before, context + '+' = after). When present, that is
             # the ground truth for Codex — the tracker's cross-turn replay must NOT
             # clobber it (its bare Write model would set before=None on first touch
-            # and blind the verifier's removal / pre-existing-symbol checks). Seed the
-            # tracker's before-state from the patch so cumulative state stays coherent,
-            # advance the tracker, but keep the patch-derived before/after.
+            # and blind the verifier's removal / pre-existing-symbol checks). When the
+            # tracker already holds full-file content, apply the hunk inside that full
+            # content instead of replacing it with the hunk fragment; only hunk-only
+            # paths fall back to hunk-scoped before/after.
             patch_before = edit.before_content
             patch_after = edit.after_content
+            known_full = tracker.get(edit.path)
+            if known_full is not None and patch_before is not None:
+                applied = _apply_hunk_to_full(
+                    known_full, patch_before, patch_after or ""
+                )
+                if applied is None:
+                    # Could not locate the hunk inside the tracked full content;
+                    # preserve the known full state rather than truncating it.
+                    edit.before_content = known_full
+                    edit.after_content = known_full
+                    edit.source = "patch"
+                    continue
+                edit.before_content = known_full
+                edit.after_content = applied
+                edit.content = applied
+                _, replay_after = tracker.apply_edit(edit)
+                edit.after_content = replay_after
+                edit.source = "patch"
+                continue
             if patch_before is not None:
                 tracker.seed_original(edit.path, patch_before)
             replay_before, replay_after = tracker.apply_edit(edit)
@@ -295,11 +345,15 @@ def parse_codex_session(path: str | Path) -> tuple[list[Turn], FileStateTracker]
 
     for rec in _iter_records(path):
         ev = _unwrap(rec)
+        if _is_user_boundary(ev):
+            flush()
+            continue
         text = _assistant_text(ev)
         if text:
-            # A new assistant message starts a new turn.
-            flush()
-            pending_text = text
+            # Accumulate assistant text into the same turn as its tool calls;
+            # only a user/developer message (or end of log) closes the turn, so a
+            # call-then-summary order pairs like a summary-then-call order.
+            pending_text = f"{pending_text}\n\n{text}" if pending_text else text
             continue
         edits: list[ActualEdit] = []
         patch = _patch_input(ev)

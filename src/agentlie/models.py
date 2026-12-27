@@ -37,6 +37,8 @@ class ActualEdit(BaseModel):
 
     tool: str
     path: str
+    # Claude Code tool_use block id (used to join its tool_result / error status).
+    tool_use_id: str | None = None
     old_string: str | None = None
     new_string: str | None = None
     replace_all: bool = False
@@ -64,6 +66,11 @@ class Turn(BaseModel):
     parent_uuid: str | None = None
     assistant_text: str = ""
     tool_calls: list[ActualEdit] = Field(default_factory=list)
+    # Edits carried forward from the edit-bearing turn this follow-up summary
+    # continues (a post-tool_result assistant record with no new human prompt).
+    # Kept separate from tool_calls so `parse`/existing turn grouping stays
+    # unchanged; the extractor borrows them only for matching claims.
+    carried_edits: list[ActualEdit] = Field(default_factory=list)
     timestamp: str | None = None
 
 

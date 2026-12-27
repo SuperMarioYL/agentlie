@@ -7,6 +7,7 @@ from pathlib import Path
 
 import click
 from rich.console import Console
+from rich.text import Text
 
 from agentlie import __version__
 from agentlie.codex import looks_like_codex, parse_codex_session
@@ -68,9 +69,10 @@ def check(
     else:
         pairs, used_llm = extract_claims_llm(turns)
         if not used_llm:
-            console.print(
-                "[yellow]--llm-extract requested but no ANTHROPIC_API_KEY / anthropic SDK "
-                "is available; falling back to rule-based extraction.[/yellow]"
+            # Diagnostics go to stderr so --json stdout stays one JSON document.
+            Console(stderr=True).print(
+                "[yellow]--llm-extract fallback: API key/SDK unavailable or extraction failed; "
+                "falling back to rule-based extraction.[/yellow]"
             )
     verify_session(pairs, turns, tracker)
 
@@ -101,9 +103,17 @@ def parse(session: Path, log_format: str) -> None:
     for turn in turns:
         tools = ", ".join(f"{e.tool}(path={e.path})" for e in turn.tool_calls) or "—"
         text_preview = (turn.assistant_text[:140] + "…") if len(turn.assistant_text) > 140 else turn.assistant_text
-        console.print(f"[bold]Turn {turn.turn_id}[/bold]  tool_calls=[{tools}]")
+        # Render transcript-derived strings literally: they are untrusted text and
+        # may contain Rich markup tokens such as "[/div]" that would raise otherwise.
+        line = Text()
+        line.append(f"Turn {turn.turn_id}", style="bold")
+        line.append(f"  tool_calls=[{tools}]")
+        console.print(line)
         if text_preview:
-            console.print(f"  [dim]assistant_text=[/dim] {text_preview}")
+            line = Text()
+            line.append("  assistant_text=", style="dim")
+            line.append(text_preview)
+            console.print(line)
     console.print(f"\n[bold]{len(turns)} turns parsed[/bold]")
 
 

@@ -211,6 +211,32 @@ def _scan_target_symbol(sentence: str) -> str | None:
     return None
 
 
+def _edits_for_claim(
+    turn: Turn, target_path: str | None, target_symbol: str | None
+) -> list:
+    """Edits this claim should be verified against.
+
+    Normal turns contribute their own ``tool_calls``. A follow-up summary with
+    no own edits may carry the preceding edit-bearing turn's edits; borrow them
+    only when the claim targets one of those edits (or a symbol), so existing
+    turn grouping/parse output and unrelated claims stay untouched.
+    """
+    if turn.tool_calls:
+        return list(turn.tool_calls)
+    carried = list(getattr(turn, "carried_edits", []) or [])
+    if not carried:
+        return []
+    if target_path:
+        return [
+            e
+            for e in carried
+            if e.path == target_path or e.path.endswith("/" + target_path)
+        ]
+    if target_symbol:
+        return carried
+    return []
+
+
 def extract_claims(turns: list[Turn]) -> list[ClaimEditPair]:
     """Walk every turn, extract claim spans, attach the turn's tool calls."""
     pairs: list[ClaimEditPair] = []
@@ -218,7 +244,8 @@ def extract_claims(turns: list[Turn]) -> list[ClaimEditPair]:
         text = turn.assistant_text
         if not text:
             continue
-        candidate_paths = [e.path for e in turn.tool_calls if e.path]
+        source_edits = turn.tool_calls or getattr(turn, "carried_edits", [])
+        candidate_paths = [e.path for e in source_edits if e.path]
         for sentence, _, _ in _split_sentences(text):
             # First NON-negated verb: a denial earlier in the sentence must not
             # hide a real claim in a later clause ("I did not modify A but I
@@ -275,12 +302,13 @@ def extract_claims(turns: list[Turn]) -> list[ClaimEditPair]:
                 target_symbol=target_symbol,
                 new_symbol=new_symbol,
             )
-            # Edits scoped to this turn — verifier will weigh by path match.
+            # Edits scoped to this turn (or carried into a matching summary) —
+            # verifier will weigh by path match.
             pairs.append(
                 ClaimEditPair(
                     turn_id=turn.turn_id,
                     claim=claim,
-                    edits=list(turn.tool_calls),
+                    edits=_edits_for_claim(turn, target_path, target_symbol),
                     verdict=Verdict.VAGUE,
                 )
             )
@@ -324,8 +352,13 @@ def _anthropic_client():
         return None
 
 
-def _llm_extract_turn(client, turn: Turn) -> list[ClaimSpan]:
-    """Ask Haiku for the change-claims in one turn's assistant text."""
+def _llm_extract_turn(client, turn: Turn) -> list[ClaimSpan] | None:
+    """Ask Haiku for the change-claims in one turn's assistant text.
+
+    Returns ``None`` when the call failed or the response was truncated /
+    unparsable, and ``[]`` only for a well-formed empty ``claims`` list — so
+    the caller can distinguish "nothing to say" from "the LLM pass degraded".
+    """
     text = turn.assistant_text or ""
     if not text.strip():
         return []
@@ -340,18 +373,27 @@ def _llm_extract_turn(client, turn: Turn) -> list[ClaimSpan]:
             block.text for block in resp.content if getattr(block, "type", None) == "text"
         )
     except Exception:  # noqa: BLE001 — any API/transport failure degrades to rule-based
-        return []
+        return None
+    raw = raw.strip()
+    if not raw:
+        return None
     # Tolerate fenced or prose-wrapped JSON.
     match = re.search(r"\{.*\}", raw, re.DOTALL)
     if not match:
-        return []
+        return None
     try:
         data = json.loads(match.group(0))
     except Exception:  # noqa: BLE001 — model output is untrusted; parse failure degrades
-        return []
-    candidate_paths = [e.path for e in turn.tool_calls if e.path]
+        return None
+    if not isinstance(data, dict):
+        return None
+    claims = data.get("claims")
+    if not isinstance(claims, list):
+        return None
+    source_edits = turn.tool_calls or getattr(turn, "carried_edits", [])
+    candidate_paths = [e.path for e in source_edits if e.path]
     spans: list[ClaimSpan] = []
-    for item in data.get("claims", []):
+    for item in claims:
         if not isinstance(item, dict):
             continue
         verb = str(item.get("verb", "")).lower().strip()
@@ -380,9 +422,11 @@ def extract_claims_llm(turns: list[Turn]) -> tuple[list[ClaimEditPair], bool]:
     """Rule-based extraction augmented by a Haiku pass.
 
     Returns (pairs, used_llm). ``used_llm`` is False when the LLM path was
-    unavailable (no key / no SDK), so the caller can warn that it fell back to
-    rule-based extraction. New LLM-only claims are appended to the rule-based
-    pairs; duplicates (same verb + overlapping text within a turn) are dropped.
+    unavailable (no key / no SDK) OR any turn's LLM call failed / was
+    unparsable, so the caller can warn that the result is rule-based only. A
+    failed turn never silently masquerades as a successful LLM-augmented run.
+    New LLM-only claims are appended to the rule-based pairs; duplicates (same
+    verb + overlapping text within a turn) are dropped.
     """
     pairs = extract_claims(turns)
     client = _anthropic_client()
@@ -392,8 +436,17 @@ def extract_claims_llm(turns: list[Turn]) -> tuple[list[ClaimEditPair], bool]:
     seen: set[tuple[int, str, str]] = {
         (p.turn_id, p.claim.verb, _norm(p.claim.text)) for p in pairs
     }
+    failed = 0
+    responded = 0
     for turn in turns:
-        for span in _llm_extract_turn(client, turn):
+        if not (turn.assistant_text or "").strip():
+            continue
+        spans = _llm_extract_turn(client, turn)
+        if spans is None:
+            failed += 1
+            continue
+        responded += 1
+        for span in spans:
             key = (turn.turn_id, span.verb, _norm(span.text))
             if key in seen or _overlaps(turn.turn_id, span, seen):
                 continue
@@ -402,11 +455,13 @@ def extract_claims_llm(turns: list[Turn]) -> tuple[list[ClaimEditPair], bool]:
                 ClaimEditPair(
                     turn_id=turn.turn_id,
                     claim=span,
-                    edits=list(turn.tool_calls),
+                    edits=_edits_for_claim(turn, span.target_path, span.target_symbol),
                     verdict=Verdict.VAGUE,
                 )
             )
     pairs.sort(key=lambda p: p.turn_id)
+    if failed or responded == 0:
+        return pairs, False
     return pairs, True
 
 
