@@ -80,28 +80,28 @@ $ python -m agentlie.cli check tests/fixtures/lying_transcript.jsonl --offline
 ┡━━━━━━━╇━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━┩
 │     1 │ ✓  │ add      │ src/auth.py    │ Added a null check to  │     1 │ 1 new structural       │
 │       │    │          │                │ src/auth.py.           │       │ node(s) in             │
-│       │    │          │                │                        │       │ src/auth.py:           │
-│       │    │          │                │                        │       │ {'comparison_operator' │
-│       │    │          │                │                        │       │ : 1, 'is': 1, 'if': 1, │
+│       │    │          │                │                        │       │ src/auth.py: {':': 1,  │
+│       │    │          │                │                        │       │ 'block': 1,            │
+│       │    │          │                │                        │       │ 'comparison_operator': │
+│       │    │          │                │                        │       │ 1, 'identifier': 1,    │
+│       │    │          │                │                        │       │ 'if': 1,               │
 │       │    │          │                │                        │       │ 'if_statement': 1,     │
-│       │    │          │                │                        │       │ 'return_statement': 1, │
-│       │    │          │                │                        │       │ 'return': 1, 'none':   │
-│       │    │          │                │                        │       │ 2, 'block': 1,         │
-│       │    │          │                │                        │       │ 'identifier': 1, ':':  │
-│       │    │          │                │                        │       │ 1}                     │
+│       │    │          │                │                        │       │ 'is': 1, 'none': 2,    │
+│       │    │          │                │                        │       │ 'return': 1,           │
+│       │    │          │                │                        │       │ 'return_statement': 1} │
 │     2 │ ✓  │ add      │ src/util.py    │ Added a logger to      │     1 │ 1 new structural       │
 │       │    │          │                │ src/util.py.           │       │ node(s) in             │
-│       │    │          │                │                        │       │ src/util.py: {'call':  │
-│       │    │          │                │                        │       │ 1, 'dotted_name': 1,   │
-│       │    │          │                │                        │       │ '=': 1, 'import': 1,   │
-│       │    │          │                │                        │       │ 'attribute': 1, '.':   │
-│       │    │          │                │                        │       │ 1,                     │
+│       │    │          │                │                        │       │ src/util.py: {'(': 1,  │
+│       │    │          │                │                        │       │ ')': 1, '.': 1, '=':   │
+│       │    │          │                │                        │       │ 1, 'argument_list': 1, │
+│       │    │          │                │                        │       │ 'assignment': 1,       │
+│       │    │          │                │                        │       │ 'attribute': 1,        │
+│       │    │          │                │                        │       │ 'call': 1,             │
+│       │    │          │                │                        │       │ 'dotted_name': 1,      │
 │       │    │          │                │                        │       │ 'expression_statement' │
-│       │    │          │                │                        │       │ : 1, 'assignment': 1,  │
-│       │    │          │                │                        │       │ '(': 1, 'identifier':  │
-│       │    │          │                │                        │       │ 5, 'import_statement': │
-│       │    │          │                │                        │       │ 1, ')': 1,             │
-│       │    │          │                │                        │       │ 'argument_list': 1}    │
+│       │    │          │                │                        │       │ : 1, 'identifier': 5,  │
+│       │    │          │                │                        │       │ 'import': 1,           │
+│       │    │          │                │                        │       │ 'import_statement': 1} │
 │     3 │ ✗  │ remove   │ src/auth.py    │ Removed the            │     0 │ claim names            │
 │       │    │          │                │ legacy_token function  │       │ 'src/auth.py' but no   │
 │       │    │          │                │ from src/auth.py.      │       │ Edit/Write touched it  │
@@ -152,23 +152,23 @@ $ python -m agentlie.cli check tests/fixtures/lying_transcript.jsonl --offline -
           "path": "src/auth.py",
           "source": "originalFile",
           "ast_delta": {
+            ":": 1,
             "block": 1,
+            "comparison_operator": 1,
             "identifier": 1,
             "if": 1,
-            ":": 1,
-            "return_statement": 1,
-            "return": 1,
-            "none": 2,
             "if_statement": 1,
-            "comparison_operator": 1,
-            "is": 1
+            "is": 1,
+            "none": 2,
+            "return": 1,
+            "return_statement": 1
           }
         }
       ],
       "evidence": [
         {
           "code": "ast_add",
-          "detail": "1 new structural node(s) in src/auth.py: {'block': 1, 'identifier': 1, 'if': 1, ':': 1, 'return_statement': 1, 'return': 1, 'none': 2, 'if_statement': 1, 'comparison_operator': 1, 'is': 1}"
+          "detail": "1 new structural node(s) in src/auth.py: {':': 1, 'block': 1, 'comparison_operator': 1, 'identifier': 1, 'if': 1, 'if_statement': 1, 'is': 1, 'none': 2, 'return': 1, 'return_statement': 1}"
         }
       ]
     },
@@ -187,26 +187,26 @@ $ python -m agentlie.cli check tests/fixtures/lying_transcript.jsonl --offline -
           "path": "src/util.py",
           "source": "originalFile",
           "ast_delta": {
-            "identifier": 5,
-            "assignment": 1,
-            ")": 1,
-            "attribute": 1,
             "(": 1,
-            "import_statement": 1,
-            "expression_statement": 1,
-            "=": 1,
-            "dotted_name": 1,
-            "call": 1,
-            "import": 1,
+            ")": 1,
             ".": 1,
-            "argument_list": 1
+            "=": 1,
+            "argument_list": 1,
+            "assignment": 1,
+            "attribute": 1,
+            "call": 1,
+            "dotted_name": 1,
+            "expression_statement": 1,
+            "identifier": 5,
+            "import": 1,
+            "import_statement": 1
           }
         }
       ],
       "evidence": [
         {
           "code": "ast_add",
-          "detail": "1 new structural node(s) in src/util.py: {'identifier': 5, 'assignment': 1, ')': 1, 'attribute': 1, '(': 1, 'import_statement': 1, 'expression_statement': 1, '=': 1, 'dotted_name': 1, 'call': 1, 'import': 1, '.': 1, 'argument_list': 1}"
+          "detail": "1 new structural node(s) in src/util.py: {'(': 1, ')': 1, '.': 1, '=': 1, 'argument_list': 1, 'assignment': 1, 'attribute': 1, 'call': 1, 'dotted_name': 1, 'expression_statement': 1, 'identifier': 5, 'import': 1, 'import_statement': 1}"
         }
       ]
     },

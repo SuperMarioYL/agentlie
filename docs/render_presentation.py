@@ -48,16 +48,19 @@ def render(repo):
                 f'{anchor}" font-weight="{weight}">{escape(local(s))}</text>'
             )
 
+        def wrap_rows(s, width, size):
+            return textwrap.wrap(local(s), max(8, int(width / (size * 0.57)))) or [""]
+
         def para(x, y, s, width, size=18, color="muted", limit=3, anchor="start"):
-            rows = textwrap.wrap(local(s), max(8, int(width / (size * 0.57)))) or [""]
-            if len(rows) > limit:
+            rows = wrap_rows(s, width, size)
+            if limit is not None and len(rows) > limit:
                 rows = rows[:limit]
                 rows[-1] = rows[-1].rstrip(".") + "…"
             return "".join(
                 txt(x, y + i * size * 1.4, t, size, color, anchor) for i, t in enumerate(rows)
             )
 
-        def line(d, active=True):
+        def line(d, active=True, animate=True):
             return (
                 f'<path d="{d}" fill="none" stroke="'
                 f"{(p['primary'] if active else p['line'])}"
@@ -67,7 +70,7 @@ def render(repo):
                     f'''<path d="{d}" class="flow" fill="none" stroke="{p["highlight"]}'''
                     '" stroke-width="2"/>'
                 )
-                if active
+                if active and animate
                 else ""
             )
 
@@ -99,21 +102,22 @@ def render(repo):
 
         def save(kind, w, h, title, description, body, mobile=False, static=False):
             slug = f"{kind}{'-mobile' if mobile else ''}-{mode}"
-            css = (
-                'text{font-family:Arial,"Noto Sans",sans-se'
-                "rif}.flow{stroke-dasharray:10 110;animatio"
-                "n:flow 6s linear infinite}.pulse{animation"
-                ":pulse 5s ease-in-out infinite}.turn{trans"
-                "form-box:fill-box;transform-origin:center;"
-                "animation:turn 36s linear infinite}@keyfra"
-                "mes flow{to{stroke-dashoffset:-360}}@keyfr"
-                "ames pulse{0%,100%{opacity:.45}50%{opacity"
-                ":1}}@keyframes turn{to{transform:rotate(36"
-                "0deg)}}@media(prefers-reduced-motion:reduc"
-                "e){*{animation:none!important;transform:none!important}.flow{display:none}}"
-            )
             if static:
-                css += "*{animation:none!important;transform:none!important}.flow{display:none}"
+                css = 'text{font-family:Arial,"Noto Sans",sans-serif}'
+            else:
+                css = (
+                    'text{font-family:Arial,"Noto Sans",sans-se'
+                    "rif}.flow{stroke-dasharray:10 110;animatio"
+                    "n:flow 6s linear infinite}.pulse{animation"
+                    ":pulse 5s ease-in-out infinite}.turn{trans"
+                    "form-box:fill-box;transform-origin:center;"
+                    "animation:turn 36s linear infinite}@keyfra"
+                    "mes flow{to{stroke-dashoffset:-360}}@keyfr"
+                    "ames pulse{0%,100%{opacity:.45}50%{opacity"
+                    ":1}}@keyframes turn{to{transform:rotate(36"
+                    "0deg)}}@media(prefers-reduced-motion:reduc"
+                    "e){*{animation:none!important;transform:none!important}.flow{display:none}}"
+                )
             svg = (
                 f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}'
                 f'''" viewBox="0 0 {w} {h}" data-palette="{palette["id"]}'''
@@ -188,7 +192,13 @@ def render(repo):
                 )
             save("hero", w, h, name, tagline, b, mobile)
             # Source-backed architecture: different graphs share a readable blueprint.
-            h = 150 + len(nodes) * 145 if mobile else 570
+            if mobile:
+                arch_rows = wrap_rows(facts["architecture"]["title"], 344, 25)
+                top = max(130, 95 + (len(arch_rows) - 1) * 35)
+                h = top + len(nodes) * 145 + 20
+            else:
+                top = 142
+                h = 570
             b = txt(28 if mobile else 44, 44, "ARCHITECTURE / DATA FLOW", 13, "muted") + para(
                 28 if mobile else 44,
                 84,
@@ -196,10 +206,10 @@ def render(repo):
                 344 if mobile else 900,
                 25 if mobile else 30,
                 "ink",
-                2,
+                None if mobile else 2,
             )
             coords = (
-                [(28, 130 + i * 145, 344) for i in range(len(nodes))]
+                [(28, top + i * 145, 344) for i in range(len(nodes))]
                 if mobile
                 else [(44 + (i % 3) * 316, 142 + (i // 3) * 230, 276) for i in range(len(nodes))]
             )
@@ -237,7 +247,13 @@ def render(repo):
             )
             # Ordered operation, with observed result held in a stable footer.
             steps = facts["process"]["steps"]
-            h = 220 + len(steps) * 155 if mobile else 465
+            if mobile:
+                result_rows = wrap_rows(facts["process"]["result"], 344, 18)
+                footer_y = 135 + (len(steps) - 1) * 155 + 122 + 53
+                h = int(footer_y + (len(result_rows) - 1) * 18 * 1.4 + 35)
+            else:
+                footer_y = 379
+                h = 465
             b = txt(28 if mobile else 44, 44, "PROCESS / FROM INPUT TO RESULT", 13, "muted") + para(
                 28 if mobile else 44,
                 84,
@@ -245,7 +261,7 @@ def render(repo):
                 344 if mobile else 900,
                 25 if mobile else 30,
                 "ink",
-                2,
+                None if mobile else 2,
             )
             if mobile:
                 for i, s in enumerate(steps):
@@ -253,7 +269,7 @@ def render(repo):
                     if i < len(steps) - 1:
                         b += line(f"M200 {y + 122}V{y + 155}")
                     b += card(28, y, 344, f"{i + 1:02}  " + s["title"], s["detail"])
-                b += para(28, h - 65, facts["process"]["result"], 344, 18, "highlight", 2)
+                b += para(28, footer_y, facts["process"]["result"], 344, 18, "highlight", None)
             else:
                 cw = (912 - (len(steps) - 1) * 24) / len(steps)
                 for i, s in enumerate(steps):
@@ -261,7 +277,7 @@ def render(repo):
                     if i < len(steps) - 1:
                         b += line(f"M{x + cw} 237H{x + cw + 24}")
                     b += card(x, 176, cw, f"{i + 1:02}  " + s["title"], s["detail"])
-                b += para(44, 379, facts["process"]["result"], 900, 20, "highlight", 2)
+                b += para(44, footer_y, facts["process"]["result"], 900, 20, "highlight", 2)
             save(
                 "process",
                 w,
@@ -320,7 +336,7 @@ def render(repo):
             )
         # Same palette, genuinely static fallback (even without reduced-motion).
         b = particles(500, 380, 470, 275, 1600)
-        b += line("M210 415L365 304L520 352L748 240")
+        b += line("M210 415L365 304L520 352L748 240", animate=False)
         save(
             "scene",
             1000,

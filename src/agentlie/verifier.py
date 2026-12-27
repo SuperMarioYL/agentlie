@@ -71,7 +71,7 @@ def _ast_delta(parser, before: str, after: str) -> dict[str, int]:
     b = _ast_summary(parser, before or "")
     a = _ast_summary(parser, after or "")
     delta: dict[str, int] = {}
-    for key in set(a) | set(b):
+    for key in sorted(set(a) | set(b)):
         diff = a.get(key, 0) - b.get(key, 0)
         if diff != 0:
             delta[key] = diff
