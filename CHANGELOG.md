@@ -5,6 +5,48 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-28
+
+A correctness release for the honesty engine's session and format handling.
+Nine defects reproduced against the shipped v0.13.0 source are closed.
+
+### Fixed
+- **Post-tool_result summaries join the edit-bearing turn.** An assistant
+  summary written after its Edit's `tool_result` is now part of the preceding
+  logical turn, so a truthful session-ending claim verifies against the edit
+  instead of a zero-edit `LIE (path_untouched)`. (`src/agentlie/parser.py`)
+- **Codex `role:user` prompts are not assistant prose.** Only assistant-authored
+  message events become claim-bearing turns; user, system and developer prompts
+  never create claims. (`src/agentlie/codex.py`)
+- **File state seeds only from the earliest tool result for a path.** A later
+  post-edit `originalFile` snapshot no longer becomes the session-start state,
+  so earlier edits replay against ground truth. (`src/agentlie/parser.py`)
+- **Failed or denied Edit/Write calls do not mutate tracked state.** Tool
+  results with `is_error=true` (or an error `toolUseResult`) skip the edit, so
+  a denied write cannot back a `PASS`. (`src/agentlie/parser.py`)
+- **Codex summaries pair with their tool call.** Assistant text and
+  file-mutating calls accumulate into one turn regardless of record order.
+  (`src/agentlie/codex.py`)
+- **Codex apply_patch hunks apply within known full-file content.** A hunk on a
+  previously written file patches the tracked content instead of replacing it
+  with fragments, preserving symbol-level checks and later replay.
+  (`src/agentlie/codex.py`)
+- **Failed or unparsable LLM extraction reports degraded.** `used_llm` is false
+  and a fallback warning is emitted when LLM calls fail or return unusable
+  output, while successful runs and the no-key path are unchanged.
+  (`src/agentlie/extractor.py`, `src/agentlie/cli.py`)
+- **The `--llm-extract` fallback warning goes to stderr.** With `--json`,
+  stdout remains one valid JSON document; without `--json` the warning is still
+  visible. (`src/agentlie/cli.py`)
+- **Transcript text renders literally.** Rich markup tokens such as `[/div]` in
+  session prose no longer crash `check` or `parse`; `--json` is unchanged.
+  (`src/agentlie/report.py`, `src/agentlie/cli.py`)
+
+### Changed
+- Version surfaces moved in lockstep to 0.14.0 (`pyproject.toml`,
+  `src/agentlie/__init__.py`, both README headers, `web/site.json`,
+  `uv.lock`).
+
 ## [0.13.0] - 2026-11-24
 
 A claim-extraction correctness release. Four defects reproduced against the
