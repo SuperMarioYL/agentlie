@@ -33,8 +33,8 @@ requires-dist = [
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5" },
     { name = "rich", specifier = ">=13.7,<15" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6,<0.17" },
-    { name = "tree-sitter", specifier = ">=0.23,<1" },
-    { name = "tree-sitter-language-pack", specifier = ">=0.3,<1" },
+    { name = "tree-sitter", specifier = ">=0.23.2,<0.24" },
+    { name = "tree-sitter-language-pack", specifier = ">=0.9.1,<0.10" },
 ]
 provides-extras = ["llm", "dev"]
 

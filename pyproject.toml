@@ -26,8 +26,12 @@ dependencies = [
   "click>=8.1,<9",
   "rich>=13.7,<15",
   "pydantic>=2.7,<3",
-  "tree-sitter>=0.23,<1",
-  "tree-sitter-language-pack>=0.3,<1",
+  # Pinned to the grammar versions the committed demo record was produced
+  # with: tree-sitter-language-pack 0.13+ updates the Python grammar and
+  # changes the AST node counts (e.g. drops `expression_statement`), so a
+  # fresh pip install would no longer reproduce docs/demo-results.json.
+  "tree-sitter>=0.23.2,<0.24",
+  "tree-sitter-language-pack>=0.9.1,<0.10",
 ]
 
 [project.optional-dependencies]

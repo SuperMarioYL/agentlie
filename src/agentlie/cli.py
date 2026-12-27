@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -16,6 +17,19 @@ from agentlie.models import Turn, Verdict
 from agentlie.parser import FileStateTracker, parse_session
 from agentlie.report import as_json, render_report
 from agentlie.verifier import verify_session
+
+
+def _console() -> Console:
+    """Console for CLI output.
+
+    Rich falls back to 80 columns when stdout is not a terminal, which makes
+    piped/CI output wrap differently from the recorded 100-column demo table.
+    Keep real terminals and an explicit COLUMNS override authoritative, but
+    default non-TTY output to the recorded width.
+    """
+    if "COLUMNS" not in os.environ and not sys.stdout.isatty():
+        return Console(width=100)
+    return Console()
 
 
 def parse_any(session: Path, log_format: str) -> tuple[list[Turn], FileStateTracker]:
@@ -62,7 +76,7 @@ def check(
     log_format: str,
 ) -> None:
     """Replay SESSION (a Claude Code .jsonl or Codex log) and verify every fix claim."""
-    console = Console()
+    console = _console()
     turns, tracker = parse_any(session, log_format)
     if offline:
         pairs = extract_claims(turns)
@@ -96,7 +110,7 @@ def check(
 )
 def parse(session: Path, log_format: str) -> None:
     """Inspect parsed turns without running the verifier."""
-    console = Console()
+    console = _console()
     # Route through parse_any (same as `check`) so Codex logs are honored instead
     # of silently yielding "0 turns parsed" — `parse_session` is Claude-Code-only.
     turns, _ = parse_any(session, log_format)
